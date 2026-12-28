@@ -7,7 +7,8 @@ export interface HandFrame {
   landmarks: NormalizedLandmark[]
   /** The same 21 points in meters, centered on the hand. */
   worldLandmarks: Landmark[]
-  handedness: 'Left' | 'Right'
+  /** Video width divided by height. */
+  aspect: number
 }
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/hand_landmarker.task`
@@ -52,6 +53,6 @@ export function detectHand(
   return {
     landmarks,
     worldLandmarks,
-    handedness: result.handedness[0]?.[0]?.categoryName === 'Left' ? 'Left' : 'Right',
+    aspect: video.videoWidth / video.videoHeight,
   }
 }

@@ -10,19 +10,19 @@ export type TrackingState =
 
 export interface TrackingStats {
   fps: number
-  hand: 'Left' | 'Right' | null
 }
 
-const NO_STATS: TrackingStats = { fps: 0, hand: null }
+const NO_STATS: TrackingStats = { fps: 0 }
 const STATS_INTERVAL_MS = 250
 
 /**
  * Runs the webcam and the hand model. `onFrame` gets every result directly, so
- * per-frame drawing never goes through React. Only the slower stats do.
+ * per-frame drawing never goes through React. `onStop` runs whenever tracking ends.
  */
 export function useHandTracking(
   videoRef: RefObject<HTMLVideoElement | null>,
   onFrame: (hand: HandFrame | null) => void,
+  onStop: () => void,
 ) {
   const [state, setState] = useState<TrackingState>({ phase: 'idle' })
   const [stats, setStats] = useState<TrackingStats>(NO_STATS)
@@ -49,7 +49,7 @@ export function useHandTracking(
       video.cancelVideoFrameCallback(frameRequest)
       stream?.getTracks().forEach((track) => track.stop())
       video.srcObject = null
-      onFrame(null)
+      onStop()
     }
     cleanupRef.current = cleanup
 
@@ -105,13 +105,12 @@ export function useHandTracking(
       const now = performance.now()
 
       try {
-        const hand = detectHand(handLandmarker, video, now)
-        onFrame(hand)
+        onFrame(detectHand(handLandmarker, video, now))
 
         frames += 1
         const elapsed = now - statsStart
         if (elapsed >= STATS_INTERVAL_MS) {
-          setStats({ fps: Math.round((frames * 1000) / elapsed), hand: hand?.handedness ?? null })
+          setStats({ fps: Math.round((frames * 1000) / elapsed) })
           frames = 0
           statsStart = now
         }
@@ -126,7 +125,7 @@ export function useHandTracking(
 
     setState({ phase: 'running' })
     frameRequest = video.requestVideoFrameCallback(processFrame)
-  }, [videoRef, onFrame])
+  }, [videoRef, onFrame, onStop])
 
   useEffect(() => () => cleanupRef.current?.(), [])
 

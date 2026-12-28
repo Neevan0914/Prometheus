@@ -1,21 +1,31 @@
+import type { Gesture } from '../hand/gestures'
 import type { TrackingState, TrackingStats } from '../tracking/useHandTracking'
+
+const GESTURE_LABELS: Record<Gesture, string> = {
+  pinch: 'Pinch',
+  point: 'Point',
+  open: 'Open hand',
+  closed: 'Closed hand',
+  relaxed: 'No gesture',
+}
 
 interface Props {
   state: TrackingState
   stats: TrackingStats
+  /** Null while no hand is tracked. */
+  gesture: Gesture | null
   onStop: () => void
 }
 
-export function StatusBar({ state, stats, onStop }: Props) {
-  const running = state.phase === 'running'
-
+export function StatusBar({ state, stats, gesture, onStop }: Props) {
   return (
     <header className="status-bar">
       <h1>Prometheus</h1>
-      {running && (
+      {state.phase === 'running' && (
         <>
-          <p className={stats.hand ? 'signal signal-on' : 'signal'} role="status">
-            {stats.hand ? `${stats.hand} hand tracked` : 'Looking for a hand'}
+          {gesture && <p className="gesture">{GESTURE_LABELS[gesture]}</p>}
+          <p className={gesture ? 'signal signal-on' : 'signal'} role="status">
+            {gesture ? 'Hand tracked' : 'Looking for a hand'}
           </p>
           <p className="fps">{stats.fps} fps</p>
           <button type="button" className="button-quiet" onClick={onStop}>

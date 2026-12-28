@@ -20,10 +20,11 @@ export function drawHand(canvas: HTMLCanvasElement, video: HTMLVideoElement, han
   if (!hand) return
 
   const { width, height } = canvas
-  const unit = height / 720
+  // Sized for the small camera view.
+  const unit = height / 300
 
   context.lineCap = 'round'
-  context.lineWidth = 4 * unit
+  context.lineWidth = 2.5 * unit
   context.strokeStyle = BONE_COLOR
   context.beginPath()
   for (const { start, end } of HandLandmarker.HAND_CONNECTIONS) {
@@ -38,7 +39,7 @@ export function drawHand(canvas: HTMLCanvasElement, video: HTMLVideoElement, han
   hand.landmarks.forEach((point, index) => {
     const isTip = FINGERTIPS.has(index)
     context.beginPath()
-    context.arc(point.x * width, point.y * height, (isTip ? 9 : 6) * unit, 0, Math.PI * 2)
+    context.arc(point.x * width, point.y * height, (isTip ? 5 : 3.5) * unit, 0, Math.PI * 2)
     context.fillStyle = isTip ? TIP_COLOR : JOINT_COLOR
     context.fill()
   })
