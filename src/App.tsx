@@ -53,7 +53,7 @@ export function App() {
   let hint: string | null = null
   if (!gesture) hint = 'Hold one hand up to the camera'
   else if (!done.grab) hint = 'Pinch an object to pick it up'
-  else if (!done.press) hint = 'Point at a sign for a moment to press it'
+  else if (!done.press) hint = 'Aim the line from your finger at a sign and hold to press it'
 
   return (
     <main className="app">

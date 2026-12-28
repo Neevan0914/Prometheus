@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --ground: #123047;
-  --panel: rgb(13 34 48 / 92%);
-  --line: rgb(214 232 236 / 20%);
-  --text: #f3f1ea;
-  --muted: #b4c7cc;
+  --ground: #1a4f96;
+  --panel: rgb(9 35 74 / 94%);
+  --line: rgb(220 233 251 / 55%);
+  --text: #f5f9ff;
+  --muted: #bdd0ec;
   --ember: #ff8a3d;
-  font-family: 'Commissioner Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-family: B612, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--ground);
 }
@@ -39,7 +39,7 @@
   overflow: hidden;
   background: #000;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 2px;
   /* Mirrored, so moving your hand right moves it right on screen. */
   transform: scaleX(-1);
   visibility: hidden;
@@ -70,13 +70,13 @@
   align-items: center;
   gap: 8px 24px;
   padding: 16px 24px;
-  background: linear-gradient(rgb(13 34 48 / 80%), transparent);
+  background: linear-gradient(rgb(9 35 74 / 85%), transparent);
 }
 
 .status-bar h1 {
   margin-right: auto;
   font-size: 1.125rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .signal {
@@ -100,10 +100,10 @@
 
 .gesture {
   padding: 4px 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: #1c0e05;
   background: #ffc24b;
-  border-radius: 6px;
+  border-radius: 2px;
 }
 
 .fps {
@@ -121,13 +121,13 @@
   transform: translate(-50%, -50%);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 2px;
 }
 
 .start-panel h2 {
   margin-bottom: 12px;
   font-size: 1.625rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -140,11 +140,11 @@
 button {
   padding: 10px 20px;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   color: #1c0e05;
   background: var(--ember);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 2px;
   cursor: pointer;
 }
 
@@ -169,7 +169,7 @@ button:focus-visible {
 }
 
 .button-quiet:hover {
-  background: #23485a;
+  background: #1d4a88;
 }
 
 .progress {
@@ -197,7 +197,7 @@ button:focus-visible {
   transform: translateX(-50%);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 2px;
 }
 
 @keyframes slide {

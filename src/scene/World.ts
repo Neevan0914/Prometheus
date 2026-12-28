@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { HandPose } from '../hand/types'
+import { crossBox } from './aim'
+import { createBlueprint, PAPER } from './blueprint'
 import { Grabber, type GrabInput } from './Grabber'
 import { HAND_SCALE, HandModel } from './HandModel'
-import { createPlinths, createProps, surfaceHeight } from './props'
-import { createScenery } from './Scenery'
+import { createBlocks, createProps, surfaceHeight } from './props'
 import { SignButton } from './SignButton'
 
 /** A comfortable distance from the webcam. The hand sits mid-scene here. */
@@ -14,7 +15,14 @@ const DEPTH_SCALE = 9
 const DEPTH_LIMIT = 2.2
 /** How low the fingertips can go, so objects on the floor stay within reach. */
 const MIN_FINGER_HEIGHT = 0.35
-const NIGHTFALL_SECONDS = 2.5
+/** The pointing beam ends here when it aims into the scene. The signs hang in this plane. */
+const SIGN_Z = -2
+const MAX_BEAM_LENGTH = 9
+const MAX_FRAME_SECONDS = 0.1
+/** Draw fewer pixels while frames take longer than this, so hand tracking keeps its share of the GPU. */
+const SLOW_FRAME_SECONDS = 1 / 40
+const MAX_PIXEL_RATIO = 1.5
+const MIN_PIXEL_RATIO = 0.75
 
 /** Something the hand did in the scene. */
 export type SceneAction = 'grab' | 'press'
@@ -27,31 +35,28 @@ export class World {
   private readonly hand = new HandModel()
   private readonly center = new THREE.Vector3()
   private readonly resizeObserver: ResizeObserver
-  private readonly scenery = createScenery()
   private readonly props = createProps()
-  private readonly key = new THREE.DirectionalLight()
-  private readonly rim = new THREE.DirectionalLight()
   private readonly grabber: Grabber
   private readonly signs: SignButton[]
-  private readonly raycaster = new THREE.Raycaster()
   private readonly grabInput: GrabInput = {
     point: new THREE.Vector3(),
     orientation: new THREE.Quaternion(),
     pinching: false,
   }
-  private isNight = false
-  private nightAmount = 0
+  private pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO)
+  private averageFrame = 1 / 60
+  private sinceResize = 0
   private lastTime = 0
 
   constructor(
     private readonly container: HTMLElement,
     private readonly onAction: (action: SceneAction) => void,
   ) {
-    this.scene.fog = this.scenery.fog
+    this.scene.background = new THREE.Color(PAPER)
     this.camera.position.set(0, 2.7, 7.5)
     this.camera.lookAt(0, 1.9, 0)
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.renderer.setPixelRatio(this.pixelRatio)
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.shadowMap.enabled = true
     container.append(this.renderer.domElement)
@@ -60,8 +65,9 @@ export class World {
     this.grabber = new Grabber(this.props.items, this.camera.position, surfaceHeight, () => this.onAction('grab'))
     this.signs = this.createSigns()
     this.scene.add(
-      this.scenery.object,
-      createPlinths(),
+      createBlueprint(),
+      ...createBlocks(),
+      this.props.coffee.spills,
       ...this.props.items.map(({ object }) => object),
       ...this.signs.map(({ object }) => object),
       this.hand.object,
@@ -83,10 +89,11 @@ export class World {
     this.resizeObserver.disconnect()
     this.hand.dispose()
     this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-        object.geometry.dispose()
-        object.material.map?.dispose()
-        object.material.dispose()
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return
+      object.geometry.dispose()
+      for (const material of [object.material].flat()) {
+        material.map?.dispose()
+        material.dispose()
       }
     })
     this.scene.environment?.dispose()
@@ -101,10 +108,9 @@ export class World {
       -DEPTH_LIMIT,
       DEPTH_LIMIT,
     )
-    const ray = this.center.set(screen.x, screen.y, 0.5).unproject(this.camera).sub(this.camera.position)
-    ray.multiplyScalar((depth - this.camera.position.z) / ray.z).add(this.camera.position)
+    this.placeAt(this.center, screen, depth)
     const fingers = (HAND_SCALE * (points[4]!.y + points[8]!.y)) / 2
-    ray.y = Math.max(ray.y, MIN_FINGER_HEIGHT - fingers)
+    this.center.y = Math.max(this.center.y, MIN_FINGER_HEIGHT - fingers)
   }
 
   private createSigns() {
@@ -113,49 +119,37 @@ export class World {
       gravity.setLabel(this.grabber.gravity ? 'Gravity: on' : 'Gravity: off')
       this.onAction('press')
     })
-    const time = new SignButton('Nightfall', () => {
-      this.isNight = !this.isNight
-      time.setLabel(this.isNight ? 'Sunrise' : 'Nightfall')
+    const refill = new SignButton('Refill coffee', () => {
+      this.props.coffee.refill()
       this.onAction('press')
     })
     const reset = new SignButton('Reset', () => {
       this.grabber.reset()
+      this.props.coffee.refill()
       this.onAction('press')
     })
-    const signs = [gravity, time, reset]
-    signs.forEach(({ object }, index) => object.position.set((index - 1) * 2.4, 3.9, -2))
+    const signs = [gravity, refill, reset]
+    signs.forEach(({ object }, index) => object.position.set((index - 1) * 2.5, 4.2, SIGN_Z))
     return signs
   }
 
   private addLights() {
-    const { key, rim } = this
+    const key = new THREE.DirectionalLight('#fff4e6', 2)
     key.position.set(1.5, 8, 3)
     key.castShadow = true
     key.shadow.mapSize.set(1024, 1024)
     key.shadow.camera.left = key.shadow.camera.bottom = -6
     key.shadow.camera.right = key.shadow.camera.top = 6
-    key.shadow.radius = 4
-    rim.position.set(-5, 3, -9)
+    key.shadow.radius = 3
+    this.scene.add(key)
 
     // Gives the metal something to reflect.
     const generator = new THREE.PMREMGenerator(this.renderer)
     const room = new RoomEnvironment()
+    this.scene.environmentIntensity = 0.7
     this.scene.environment = generator.fromScene(room, 0.04).texture
     room.dispose()
     generator.dispose()
-
-    this.scene.add(key, rim)
-    this.setNight(0)
-  }
-
-  private setNight(amount: number) {
-    this.nightAmount = amount
-    this.scenery.setNight(amount)
-    this.key.color.set('#ffdcb4').lerp(color.set('#8fb4d6'), amount)
-    this.key.intensity = THREE.MathUtils.lerp(1.6, 0.35, amount)
-    this.rim.color.set('#ffab66').lerp(color.set('#7fa8cc'), amount)
-    this.rim.intensity = THREE.MathUtils.lerp(2.2, 0.5, amount)
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.6, 0.16, amount)
   }
 
   private resize() {
@@ -180,42 +174,73 @@ export class World {
   }
 
   /**
-   * A sign counts as pointed at when the fingertip covers it on screen. That is far
-   * steadier than following the finger's own angle, which is hard to track head-on.
+   * The beam continues the index finger. A sign is targeted when the beam crosses it on
+   * screen, so what you see is what gets pressed, whatever the depth of the hand.
    */
   private updateSigns(seconds: number) {
-    const pointing = this.hand.gesture === 'point'
-    const { ray } = this.raycaster
-    if (pointing) {
-      ray.origin.copy(this.camera.position)
-      ray.direction.subVectors(this.hand.indexTip, this.camera.position).normalize()
+    let target: SignButton | null = null
+
+    if (this.hand.gesture === 'point') {
+      const tip = this.hand.indexTip
+      const direction = this.hand.getPointDirection(beamDirection)
+      let length = MAX_BEAM_LENGTH
+      if (direction.z < 0) length = Math.min(length, Math.max((SIGN_Z - tip.z) / direction.z, 0))
+      // Stop short of the camera when the finger points out of the screen.
+      if (direction.z > 0) length = Math.min(length, (this.camera.position.z - 1.5 - tip.z) / direction.z)
+      beamEnd.copy(tip).addScaledVector(direction, length)
+
+      const from = projected.copy(tip).project(this.camera)
+      const start = { x: from.x, y: from.y }
+      const to = projected.copy(beamEnd).project(this.camera)
+      let nearest = Infinity
+      for (const sign of this.signs) {
+        const crossing = crossBox(start, to, sign.getScreenBox(this.camera))
+        if (!crossing || crossing.distance >= nearest) continue
+        nearest = crossing.distance
+        target = sign
+        aimPoint.set(crossing.point.x, crossing.point.y)
+      }
+      if (target) this.placeAt(beamEnd, aimPoint, SIGN_Z + 0.06)
+      this.hand.showBeam(beamEnd)
+    } else {
+      this.hand.showBeam(null)
     }
-    let target: THREE.Vector3 | null = null
-    for (const sign of this.signs) {
-      const hit: THREE.Vector3 | null = pointing && !target ? sign.hit(ray, hitPoint) : null
-      target ??= hit
-      sign.update(hit !== null, seconds)
-    }
-    this.hand.aimBeam(target)
+
+    for (const sign of this.signs) sign.update(sign === target, seconds)
+  }
+
+  /** Finds the point at depth `z` that appears at a screen position. */
+  private placeAt(result: THREE.Vector3, screen: { x: number; y: number }, z: number) {
+    const { position } = this.camera
+    result.set(screen.x, screen.y, 0.5).unproject(this.camera).sub(position)
+    return result.multiplyScalar((z - position.z) / result.z).add(position)
+  }
+
+  private adaptResolution(seconds: number) {
+    // Skip one-off stalls, such as the hand model loading.
+    if (seconds >= MAX_FRAME_SECONDS) return
+    this.averageFrame += (seconds - this.averageFrame) * 0.05
+    this.sinceResize += seconds
+    if (this.sinceResize < 2 || this.averageFrame < SLOW_FRAME_SECONDS || this.pixelRatio <= MIN_PIXEL_RATIO) return
+    this.pixelRatio = Math.max(this.pixelRatio - 0.25, MIN_PIXEL_RATIO)
+    this.renderer.setPixelRatio(this.pixelRatio)
+    this.sinceResize = 0
   }
 
   private render(time: number) {
-    const seconds = Math.min((time - this.lastTime) / 1000, 0.1)
+    const seconds = Math.min((time - this.lastTime) / 1000, MAX_FRAME_SECONDS)
     this.lastTime = time
     this.hand.update(seconds)
     this.updateGrab(seconds)
     this.updateSigns(seconds)
-    this.props.fire.update(time / 1000, this.nightAmount)
-
-    const nightTarget = this.isNight ? 1 : 0
-    if (this.nightAmount !== nightTarget) {
-      const step = seconds / NIGHTFALL_SECONDS
-      this.setNight(THREE.MathUtils.clamp(this.nightAmount + (this.isNight ? step : -step), 0, 1))
-    }
+    this.props.coffee.update(seconds, this.grabber.gravity)
+    this.adaptResolution(seconds)
     this.renderer.render(this.scene, this.camera)
   }
 }
 
 // Reused every frame to avoid allocating.
-const color = new THREE.Color()
-const hitPoint = new THREE.Vector3()
+const beamDirection = new THREE.Vector3()
+const beamEnd = new THREE.Vector3()
+const projected = new THREE.Vector3()
+const aimPoint = new THREE.Vector2()

@@ -1,13 +1,16 @@
 import * as THREE from 'three'
+import type { ScreenBox } from './aim'
+import { DRAWING_FONT, LINE } from './blueprint'
 
-const WIDTH = 1.75
+const WIDTH = 1.9
 const HEIGHT = 0.62
 /** How long to point at a sign before it is pressed. */
 const PRESS_SECONDS = 0.7
-/** Accept pointing slightly outside the sign. */
-const MARGIN = 0.12
+/** Accept pointing slightly outside the sign, and more so once it is targeted. */
+const MARGIN = 0.06
+const TARGETED_MARGIN = 0.16
 
-/** A hanging sign that is pressed by pointing at it for a moment. */
+/** A sign that is pressed by pointing at it for a moment. */
 export class SignButton {
   readonly object = new THREE.Group()
   private readonly texture: THREE.CanvasTexture
@@ -16,6 +19,7 @@ export class SignButton {
   private progress = 0
   /** Stops a sign from firing again until the finger leaves it. */
   private pressed = false
+  private pointedAt = false
 
   constructor(
     private label: string,
@@ -41,13 +45,7 @@ export class SignButton {
     this.bar.position.set(-WIDTH / 2, -HEIGHT / 2 + 0.035, 0.045)
     this.face.add(this.bar)
 
-    const bronze = new THREE.MeshStandardMaterial({ color: '#a86f3a', metalness: 0.9, roughness: 0.4 })
-    const rods = [-1, 1].map((side) => {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 3, 8), bronze)
-      rod.position.set(side * WIDTH * 0.38, HEIGHT / 2 + 1.5, 0)
-      return rod
-    })
-    this.object.add(this.face, ...rods)
+    this.object.add(this.face)
 
     this.draw()
     // Draw again once the web font has loaded.
@@ -59,15 +57,18 @@ export class SignButton {
     this.draw()
   }
 
-  /** Where a ray hits the sign, or null when it misses. */
-  hit(ray: THREE.Ray, target: THREE.Vector3) {
-    const { x, y, z } = this.object.position
-    box.min.set(x - WIDTH / 2 - MARGIN, y - HEIGHT / 2 - MARGIN, z)
-    box.max.set(x + WIDTH / 2 + MARGIN, y + HEIGHT / 2 + MARGIN, z + 0.05)
-    return ray.intersectBox(box, target)
+  /** The area the sign covers on screen. */
+  getScreenBox(camera: THREE.Camera): ScreenBox {
+    const margin = this.pointedAt ? TARGETED_MARGIN : MARGIN
+    corner.set(WIDTH / 2 + margin, HEIGHT / 2 + margin, 0)
+    // The signs face the camera head-on, so two corners describe the whole area.
+    const min = screenMin.copy(this.object.position).sub(corner).project(camera)
+    const max = screenMax.copy(this.object.position).add(corner).project(camera)
+    return { min: { x: min.x, y: min.y }, max: { x: max.x, y: max.y } }
   }
 
   update(pointedAt: boolean, seconds: number) {
+    this.pointedAt = pointedAt
     if (pointedAt && !this.pressed) {
       this.progress += seconds / PRESS_SECONDS
       if (this.progress >= 1) {
@@ -89,12 +90,12 @@ export class SignButton {
   private draw() {
     const canvas = this.texture.image as HTMLCanvasElement
     const context = canvas.getContext('2d')!
-    context.fillStyle = '#143a50'
+    context.fillStyle = '#0f3468'
     context.fillRect(0, 0, canvas.width, canvas.height)
-    context.strokeStyle = '#d6a566'
+    context.strokeStyle = LINE
     context.lineWidth = 6
     context.strokeRect(12, 12, canvas.width - 24, canvas.height - 24)
-    context.fillStyle = '#f7f2e6'
+    context.fillStyle = '#ffffff'
     context.font = FONT
     context.textAlign = 'center'
     context.textBaseline = 'middle'
@@ -103,5 +104,7 @@ export class SignButton {
   }
 }
 
-const FONT = "600 60px 'Commissioner Variable', sans-serif"
-const box = new THREE.Box3()
+const FONT = `44px ${DRAWING_FONT}`
+const corner = new THREE.Vector3()
+const screenMin = new THREE.Vector3()
+const screenMax = new THREE.Vector3()

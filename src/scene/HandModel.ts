@@ -16,7 +16,6 @@ const FINGERTIPS = new Set([4, 8, 12, 16, 20])
 export const HAND_SCALE = 12
 /** How quickly the model catches up with the newest camera frame, per second. */
 const FOLLOW_SPEED = 35
-const BEAM_LENGTH = 2.5
 const GLOW = 0.7
 const GLOW_PINCH = 1.1
 
@@ -43,8 +42,8 @@ export class HandModel {
   private readonly palm = new THREE.Mesh(new THREE.BufferGeometry(), this.metal)
   private readonly pinchLight = new THREE.PointLight('#ffb35c', 0, 5)
   private readonly beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, 1, 8).translate(0, 0.5, 0),
-    new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.7 }),
+    new THREE.CylinderGeometry(0.018, 0.018, 1, 8).translate(0, 0.5, 0),
+    new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.9 }),
   )
   private visible = false
   private currentGesture: HandPose['gesture'] = 'relaxed'
@@ -84,12 +83,16 @@ export class HandModel {
     return target.setFromRotationMatrix(matrix.makeBasis(axisX, axisY, axisZ))
   }
 
-  /** Aims the pointing beam at a target, or along the finger when there is none. */
-  aimBeam(target: THREE.Vector3 | null) {
-    this.beam.visible = this.gesture === 'point'
-    if (!this.beam.visible) return
-    if (target) direction.subVectors(target, this.indexTip)
-    else direction.subVectors(this.indexTip, this.points[5]!).setLength(BEAM_LENGTH)
+  /** The direction the index finger points, from its knuckle to its tip. */
+  getPointDirection(target: THREE.Vector3) {
+    return target.subVectors(this.indexTip, this.points[5]!).normalize()
+  }
+
+  /** Draws the pointing beam from the fingertip to `end`, or hides it. */
+  showBeam(end: THREE.Vector3 | null) {
+    this.beam.visible = end !== null
+    if (!end) return
+    direction.subVectors(end, this.indexTip)
     const length = direction.length()
     this.beam.position.copy(this.indexTip)
     this.beam.quaternion.setFromUnitVectors(UP, direction.divideScalar(length || 1))

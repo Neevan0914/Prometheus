@@ -1,165 +1,209 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { createTexture, LINE, PAPER } from './blueprint'
+import { Coffee, MUG } from './Coffee'
 import type { Grabbable, SurfaceHeight } from './Grabber'
 
-const PLINTH_HEIGHT = 0.8
-const PLINTH_RADIUS = 0.55
-const PLINTHS = [
-  { x: -2.5, z: 0.2 },
-  { x: -0.85, z: -0.5 },
-  { x: 0.85, z: -0.5 },
-  { x: 2.5, z: 0.2 },
+const BLOCK_SIZE = 1.1
+const BLOCK_HEIGHT = 0.8
+const BLOCKS = [
+  { x: -2.6, z: 0.2 },
+  { x: -0.9, z: -0.5 },
+  { x: 0.9, z: -0.5 },
+  { x: 2.6, z: 0.2 },
 ]
 
-/** Lets objects land on a plinth or, beside one, on the floor. */
+/** Lets things land on a block or, beside one, on the floor. */
 export const surfaceHeight: SurfaceHeight = (x, z) =>
-  PLINTHS.some((plinth) => Math.hypot(x - plinth.x, z - plinth.z) < PLINTH_RADIUS) ? PLINTH_HEIGHT : 0
+  BLOCKS.some((block) => Math.max(Math.abs(x - block.x), Math.abs(z - block.z)) < BLOCK_SIZE / 2) ? BLOCK_HEIGHT : 0
 
-export function createPlinths() {
-  const plinths = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(PLINTH_RADIUS, PLINTH_RADIUS + 0.06, PLINTH_HEIGHT, 40),
-    new THREE.MeshStandardMaterial({ color: '#8d8a83', roughness: 0.85 }),
-    PLINTHS.length,
-  )
-  PLINTHS.forEach(({ x, z }, index) => {
-    plinths.setMatrixAt(index, new THREE.Matrix4().makeTranslation(x, PLINTH_HEIGHT / 2, z))
+/** Stands for the objects, drawn like the sheet: flat blue faces with white edges. */
+export function createBlocks() {
+  const box = new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_HEIGHT, BLOCK_SIZE)
+  const edges = new THREE.EdgesGeometry(box)
+  const faces = new THREE.MeshLambertMaterial({ color: '#3a5a8a', emissive: PAPER, emissiveIntensity: 0.12 })
+  const lines = new THREE.LineBasicMaterial({ color: LINE })
+  return BLOCKS.map(({ x, z }) => {
+    const block = new THREE.Group()
+    const solid = new THREE.Mesh(box, faces)
+    solid.receiveShadow = true
+    block.add(solid, new THREE.LineSegments(edges, lines))
+    block.position.set(x, BLOCK_HEIGHT / 2, z)
+    return block
   })
-  plinths.castShadow = plinths.receiveShadow = true
-  return plinths
-}
-
-export interface Fire {
-  /** `strength` brightens the light around the fire, from 0 to 1. */
-  update(time: number, strength: number): void
 }
 
 export function createProps() {
-  const { item: brazier, fire } = createBrazier()
-  const items = [createAmphora(), brazier, createMarbleBlock(), createRing()]
+  const mug = createMug()
+  const items = [createPhone(), createBottle(), createBook(), mug]
   items.forEach(({ object, restHeight }, index) => {
-    const { x, z } = PLINTHS[index]!
-    object.position.set(x, PLINTH_HEIGHT + restHeight, z)
+    const { x, z } = BLOCKS[index]!
+    object.position.set(x, BLOCK_HEIGHT + restHeight, z)
   })
-  return { items, fire }
+  const coffee = new Coffee(mug.object, surfaceHeight)
+  mug.object.add(coffee.surface)
+  mug.onLand = (speed) => coffee.splash(speed)
+  return { items, coffee }
 }
 
-function createAmphora() {
-  const clay = new THREE.MeshStandardMaterial({ color: '#b4532f', roughness: 0.55, side: THREE.DoubleSide })
-  const glaze = new THREE.MeshStandardMaterial({ color: '#1d2226', roughness: 0.35 })
+function createPhone() {
+  const body = new THREE.MeshStandardMaterial({ color: '#23272d', metalness: 0.7, roughness: 0.35 })
+  const screen = new THREE.MeshBasicMaterial({ map: createPhoneScreen(), toneMapped: false })
+  const lens = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: 0.1 })
+
+  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.52, 1.07, 0.07, 4, 0.034), body)
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 1.01), screen)
+  glass.position.z = 0.036
+  const cameras = [0.42, 0.29].map((y) => {
+    const camera = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20).rotateX(Math.PI / 2), lens)
+    camera.position.set(0.15, y, -0.045)
+    return camera
+  })
+  return toGrabbable([shell, glass, ...cameras], [body], 0.45, 0.535)
+}
+
+function createPhoneScreen() {
+  return createTexture(282, 606, (context) => {
+    const sky = context.createLinearGradient(0, 0, 0, 606)
+    sky.addColorStop(0, '#0d2036')
+    sky.addColorStop(0.65, '#2a6f86')
+    sky.addColorStop(1, '#f0b878')
+    context.fillStyle = sky
+    context.fillRect(0, 0, 282, 606)
+    context.fillStyle = '#0b1826'
+    context.beginPath()
+    context.moveTo(0, 606)
+    for (const [x, y] of [[0, 470], [80, 400], [140, 455], [210, 370], [282, 450], [282, 606]] as const) context.lineTo(x, y)
+    context.fill()
+    context.fillStyle = '#ffffff'
+    context.textAlign = 'center'
+    context.font = "600 74px 'Segoe UI', system-ui, sans-serif"
+    const now = new Date()
+    context.fillText(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''), 141, 150)
+    context.font = "24px 'Segoe UI', system-ui, sans-serif"
+    context.fillText(now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), 141, 192)
+    context.beginPath()
+    context.roundRect(101, 16, 80, 20, 10)
+    context.fillStyle = '#05080c'
+    context.fill()
+    context.beginPath()
+    context.roundRect(91, 586, 100, 6, 3)
+    context.fillStyle = '#ffffff'
+    context.fill()
+  })
+}
+
+function createBottle() {
+  // Plain transparency. Real refraction would draw the whole scene a second time.
+  const plastic = new THREE.MeshStandardMaterial({
+    color: '#dff1fb', transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.1, depthWrite: false,
+  })
+  const water = new THREE.MeshStandardMaterial({ color: '#7cc7ea', transparent: true, opacity: 0.6, roughness: 0.05 })
+  const cap = new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.5 })
+  const label = new THREE.MeshStandardMaterial({ map: createBottleLabel(), roughness: 0.6 })
+
   const outline: [number, number][] = [
-    [0, -0.55], [0.17, -0.55], [0.17, -0.5], [0.1, -0.44], [0.2, -0.3], [0.33, -0.08],
-    [0.36, 0.1], [0.3, 0.25], [0.15, 0.34], [0.11, 0.42], [0.12, 0.5], [0.18, 0.55], [0.14, 0.55], [0.09, 0.45],
+    [0, -0.68], [0.18, -0.68], [0.215, -0.64], [0.215, 0.2], [0.2, 0.32], [0.12, 0.46], [0.075, 0.53], [0.075, 0.6],
   ]
-  const curve = new THREE.SplineCurve(outline.map(([x, y]) => new THREE.Vector2(x, y)))
-  const body = new THREE.Mesh(new THREE.LatheGeometry(curve.getPoints(60), 48), clay)
-
-  const bands = [-0.02, 0.17].map((y) => {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(y < 0 ? 0.348 : 0.345, 0.016, 8, 48), glaze)
-    band.rotation.x = Math.PI / 2
-    band.position.y = y
-    return band
-  })
-  const handles = [-1, 1].map((side) => {
-    const path = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.12, 0.47, 0),
-      new THREE.Vector3(side * 0.31, 0.46, 0),
-      new THREE.Vector3(side * 0.36, 0.33, 0),
-      new THREE.Vector3(side * 0.28, 0.22, 0),
-    ])
-    return new THREE.Mesh(new THREE.TubeGeometry(path, 20, 0.028, 8), glaze)
-  })
-  return toGrabbable([body, ...bands, ...handles], [clay, glaze], 0.5, 0.55)
-}
-
-function createMarbleBlock() {
-  const marble = new THREE.MeshStandardMaterial({ color: '#f0ece4', roughness: 0.3 })
-  const bronze = new THREE.MeshStandardMaterial({ color: '#b98245', metalness: 0.9, roughness: 0.35 })
-  const block = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), marble)
-  // Bronze edges make its rotation easy to read.
-  const edge = 0.05
-  const edges = [-1, 1].flatMap((a) =>
-    [-1, 1].flatMap((b) =>
-      [0, 1, 2].map((axis) => {
-        const size: [number, number, number] = [edge, edge, edge]
-        size[axis] = 0.67
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(...size), bronze)
-        bar.position.setComponent((axis + 1) % 3, a * 0.31)
-        bar.position.setComponent((axis + 2) % 3, b * 0.31)
-        return bar
-      }),
-    ),
+  const lathe = (points: [number, number][]) =>
+    new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 36)
+  const shell = new THREE.Mesh(lathe(outline), plastic)
+  const contents = new THREE.Mesh(
+    lathe([[0, -0.66], [0.17, -0.66], [0.2, -0.63], [0.2, 0.2], [0.185, 0.31], [0.13, 0.4], [0, 0.4]]),
+    water,
   )
-  return toGrabbable([block, ...edges], [marble, bronze], 0.42, 0.335)
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.11, 24), cap)
+  lid.position.y = 0.625
+  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.219, 0.219, 0.42, 36, 1, true), label)
+  wrap.position.y = -0.12
+  contents.renderOrder = 1
+  shell.renderOrder = 2
+  const bottle = toGrabbable([contents, shell, lid, wrap], [cap, label, water], 0.45, 0.68)
+  shell.castShadow = contents.receiveShadow = shell.receiveShadow = false
+  return bottle
 }
 
-function createRing() {
-  const gold = new THREE.MeshStandardMaterial({ color: '#e0a93b', metalness: 1, roughness: 0.22 })
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.085, 20, 64), gold)
-  const gem = new THREE.MeshStandardMaterial({ color: '#1f8a8c', roughness: 0.12, metalness: 0.1, flatShading: true })
-  const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.15), gem)
-  stone.position.y = 0.46
-  return toGrabbable([ring, stone], [gold, gem], 0.45, 0.445)
-}
-
-function createBrazier() {
-  const bronze = new THREE.MeshStandardMaterial({ color: '#a86f3a', metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide })
-  const profile: [number, number][] = [
-    [0, -0.3], [0.2, -0.3], [0.2, -0.26], [0.06, -0.2], [0.06, -0.12], [0.24, -0.04], [0.36, 0.1], [0.39, 0.12], [0.33, 0.1], [0, 0.02],
-  ]
-  const bowl = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48), bronze)
-
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { time: { value: 0 } },
-    vertexShader: `
-      uniform float time;
-      varying float height;
-      varying float facing;
-      void main() {
-        height = position.y;
-        vec3 p = position;
-        float sway = height * height;
-        p.x += sway * (0.16 * sin(time * 6.0 + height * 5.0) + 0.07 * sin(time * 13.0 + height * 9.0));
-        p.z += sway * 0.14 * sin(time * 7.3 + height * 6.0);
-        p.y *= 1.0 + 0.09 * sin(time * 9.0) + 0.05 * sin(time * 17.0);
-        vec4 view = modelViewMatrix * vec4(p, 1.0);
-        facing = abs(dot(normalize(normalMatrix * normal), normalize(-view.xyz)));
-        gl_Position = projectionMatrix * view;
-      }`,
-    fragmentShader: `
-      varying float height;
-      varying float facing;
-      void main() {
-        vec3 color = mix(vec3(1.0, 0.86, 0.45), vec3(0.95, 0.27, 0.05), smoothstep(0.1, 0.85, height + 0.35 * (1.0 - facing)));
-        float alpha = smoothstep(0.05, 0.6, facing) * (1.0 - 0.6 * smoothstep(0.5, 1.0, height));
-        gl_FragColor = vec4(color, alpha);
-        #include <colorspace_fragment>
-      }`,
+function createBottleLabel() {
+  const texture = createTexture(1024, 320, (context) => {
+    context.fillStyle = '#f7fafc'
+    context.fillRect(0, 0, 1024, 320)
+    context.fillStyle = '#1d6fa5'
+    context.fillRect(0, 0, 1024, 26)
+    context.fillRect(0, 294, 1024, 26)
+    context.font = '700 92px B612, sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    for (const x of [256, 768]) context.fillText('WATER', x, 164)
   })
-  const teardrop = new THREE.SplineCurve(
-    ([[0, 0], [0.2, 0.08], [0.25, 0.25], [0.16, 0.52], [0.06, 0.78], [0, 0.95]] as const).map(
-      ([x, y]) => new THREE.Vector2(x, y),
+  // Turn a word towards the camera.
+  texture.wrapS = THREE.RepeatWrapping
+  texture.offset.x = 0.25
+  return texture
+}
+
+function createBook() {
+  const cover = new THREE.MeshStandardMaterial({ color: '#a63a2c', roughness: 0.7 })
+  const front = new THREE.MeshStandardMaterial({ map: createBookCover(), roughness: 0.7 })
+  const paper = new THREE.MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 })
+
+  const [width, height, thickness] = [0.76, 1.06, 0.2]
+  const frontBoard = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.025), [cover, cover, cover, cover, front, cover])
+  frontBoard.position.z = thickness / 2
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.025), cover)
+  backBoard.position.z = -thickness / 2
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.025, height, thickness + 0.025), cover)
+  spine.position.x = -width / 2
+  const pages = new THREE.Mesh(new THREE.BoxGeometry(width - 0.05, height - 0.06, thickness - 0.025), paper)
+  pages.position.x = -0.01
+  return toGrabbable([frontBoard, backBoard, spine, pages], [cover, front, paper], 0.5, 0.53)
+}
+
+function createBookCover() {
+  return createTexture(380, 530, (context) => {
+    context.fillStyle = '#a63a2c'
+    context.fillRect(0, 0, 380, 530)
+    context.fillStyle = context.strokeStyle = '#f3dfb4'
+    context.lineWidth = 5
+    context.strokeRect(24, 24, 332, 482)
+    context.textAlign = 'center'
+    context.font = '700 40px B612, sans-serif'
+    context.fillText('PROMETHEUS', 190, 130)
+    context.font = '24px B612, sans-serif'
+    context.fillText("Owner's manual", 190, 172)
+    context.beginPath()
+    context.moveTo(190, 250)
+    context.bezierCurveTo(205, 310, 262, 330, 250, 392)
+    context.bezierCurveTo(240, 440, 140, 440, 130, 392)
+    context.bezierCurveTo(122, 350, 165, 340, 190, 250)
+    context.fill()
+  })
+}
+
+function createMug() {
+  const enamel = new THREE.MeshStandardMaterial({ color: '#f5f3ee', roughness: 0.25 })
+  const { bottom, rim, radius } = MUG
+  const wall = 0.03
+  const outside = radius + wall
+  const base = -0.31
+  const cup = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      [
+        [0, base], [outside - 0.03, base], [outside, base + 0.03], [outside, rim], [outside - wall / 2, rim + 0.012],
+        [radius, rim], [radius, bottom], [0, bottom],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      48,
     ),
+    enamel,
   )
-  const flame = new THREE.Mesh(new THREE.LatheGeometry(teardrop.getPoints(32), 32), material)
-  flame.position.y = 0.04
-  const light = new THREE.PointLight('#ff8f3a', 0, 9)
-  light.position.y = 0.6
-
-  // The flame always burns upwards, however the bowl is held.
-  const upright = new THREE.Group()
-  upright.add(flame, light)
-  const item = toGrabbable([bowl], [bronze], 0.5, 0.3)
-  item.object.add(upright)
-
-  const fire: Fire = {
-    update(time, strength) {
-      upright.quaternion.copy(item.object.quaternion).invert()
-      material.uniforms.time!.value = time
-      light.intensity = (4 + 26 * strength) * (1 + 0.08 * Math.sin(time * 11) + 0.05 * Math.sin(time * 23))
-    },
-  }
-  return { item, fire }
+  const grip = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-outside + 0.01, 0.19, 0),
+    new THREE.Vector3(-outside - 0.15, 0.17, 0),
+    new THREE.Vector3(-outside - 0.18, 0, 0),
+    new THREE.Vector3(-outside - 0.13, -0.15, 0),
+    new THREE.Vector3(-outside + 0.01, -0.18, 0),
+  ])
+  const handle = new THREE.Mesh(new THREE.TubeGeometry(grip, 28, 0.036, 12), enamel)
+  return toGrabbable([cup, handle], [enamel], 0.42, -base)
 }
 
 function toGrabbable(
@@ -180,7 +224,7 @@ function toGrabbable(
     radius,
     restHeight,
     setHighlight(on) {
-      for (const material of materials) material.emissiveIntensity = on ? 0.35 : 0
+      for (const material of materials) material.emissiveIntensity = on ? 0.28 : 0
     },
   }
 }

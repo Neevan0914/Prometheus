@@ -8,6 +8,8 @@ export interface Grabbable {
   /** Height of the center above whatever it stands on. */
   restHeight: number
   setHighlight(on: boolean): void
+  /** Called when it hits the ground hard enough to bounce. */
+  onLand?: (speed: number) => void
 }
 
 export interface GrabInput {
@@ -71,6 +73,7 @@ export class Grabber {
       if (body === this.held && hand) this.carry(body, hand, seconds)
       else this.settle(body, seconds)
     }
+    this.separate(seconds)
   }
 
   /** Puts everything back where it started. */
@@ -132,7 +135,7 @@ export class Grabber {
     velocity.lerp(previous, 1 - Math.exp(-12 * seconds)).clampLength(0, MAX_THROW_SPEED)
   }
 
-  private settle({ object, restHeight, velocity }: Body, seconds: number) {
+  private settle({ object, restHeight, velocity, onLand }: Body, seconds: number) {
     const { position, quaternion } = object
 
     if (!this.gravity) {
@@ -144,7 +147,7 @@ export class Grabber {
       return
     }
 
-    // The surface under the object before it moves, so it lands on a plinth but cannot climb one.
+    // The surface under the object before it moves, so it lands on a block but cannot climb one.
     const wasAbove = position.y - restHeight
     velocity.y -= GRAVITY * seconds
     position.addScaledVector(velocity, seconds)
@@ -155,7 +158,9 @@ export class Grabber {
     if (position.y > ground + restHeight) return
 
     position.y = ground + restHeight
-    velocity.y = velocity.y < -1.5 ? -velocity.y * BOUNCE : 0
+    const speed = -velocity.y
+    velocity.y = speed > 1.5 ? speed * BOUNCE : 0
+    if (speed > 1.5) onLand?.(speed)
     const friction = Math.exp(-7 * seconds)
     velocity.x *= friction
     velocity.z *= friction
@@ -164,6 +169,24 @@ export class Grabber {
     facing.setFromQuaternion(quaternion, 'YXZ')
     turnScratch.setFromAxisAngle(UP, facing.y)
     quaternion.slerp(turnScratch, 1 - Math.exp(-8 * seconds))
+  }
+
+  /** Slides loose objects apart, so two never end up standing inside each other. */
+  private separate(seconds: number) {
+    this.bodies.forEach((a, index) => {
+      for (const b of this.bodies.slice(index + 1)) {
+        if (a === this.held || b === this.held) continue
+        const gap = scratch.subVectors(b.object.position, a.object.position)
+        if (Math.abs(gap.y) > a.restHeight + b.restHeight) continue
+        gap.y = 0
+        const overlap = 0.8 * (a.radius + b.radius) - gap.length()
+        if (overlap <= 0) continue
+        if (gap.lengthSq() < 1e-6) gap.x = 1
+        gap.setLength((overlap / 2) * (1 - Math.exp(-10 * seconds)))
+        a.object.position.sub(gap)
+        b.object.position.add(gap)
+      }
+    })
   }
 
   private keepInside(position: THREE.Vector3, velocity: THREE.Vector3) {

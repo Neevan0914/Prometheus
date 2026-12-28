@@ -49,7 +49,7 @@ describe('Grabber', () => {
     expect(object.quaternion.angleTo(quarterTurn)).toBeLessThan(0.01)
   })
 
-  it('drops a released object onto the plinth or the floor', () => {
+  it('drops a released object onto the block or the floor', () => {
     for (const [x, height] of [[0, 1.3], [2, 0.3]] as const) {
       grabber.reset()
       run(hand(0, 1.3, 0, false), 1)
@@ -58,6 +58,18 @@ describe('Grabber', () => {
       run(hand(x, 3, 0, false), 180)
       expect(object.position.y).toBeCloseTo(height)
     }
+  })
+
+  it('slides an object off another one it lands on', () => {
+    const other = new THREE.Object3D()
+    other.position.set(3, 0.3, 0)
+    const item = { radius: 0.4, restHeight: 0.3, setHighlight() {} }
+    grabber = new Grabber([{ object, ...item }, { object: other, ...item }], eye, surface, onGrab)
+    run(hand(0, 1.3, 0, false), 1)
+    run(hand(0, 1.3, 0, true), 1)
+    run(hand(2.9, 2, 0, true), 90)
+    run(null, 180)
+    expect(Math.abs(object.position.x - other.position.x)).toBeGreaterThan(0.6)
   })
 
   it('leaves a released object in the air when gravity is off', () => {

@@ -5,7 +5,8 @@ Control a virtual 3D world with your bare hand and an ordinary webcam. Prometheu
 ## Controls
 
 - **Pinch** an object to pick it up. Move and turn your hand to carry it, and open your fingers to drop or throw it.
-- **Point** at a hanging sign for a moment to press it. The signs switch gravity, turn day to night and put everything back.
+- **Point** so the line from your finger crosses a sign, and hold for a moment to press it. The signs switch gravity, refill the coffee and put everything back.
+- **Tip, shake or drop** the mug to spill the coffee.
 - Move your hand towards the webcam to reach deeper into the scene.
 
 ## Try it

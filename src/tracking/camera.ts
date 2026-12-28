@@ -9,7 +9,8 @@ export async function openCamera(): Promise<MediaStream> {
 
   return navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    // The hand model shrinks each frame anyway, so a small video tracks as well and costs less.
+    video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } },
   })
 }
 
