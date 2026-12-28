@@ -2,7 +2,11 @@
 
 Control a virtual 3D world with your bare hand and an ordinary webcam. Prometheus runs in the browser and uses MediaPipe's pretrained hand model to follow 21 points on your hand.
 
-**Status:** hand tracking, gestures (pinch, point, open and closed hand) and the virtual hand work. Objects to grab and buttons to press come next.
+## Controls
+
+- **Pinch** an object to pick it up. Move and turn your hand to carry it, and open your fingers to drop or throw it.
+- **Point** at a hanging sign for a moment to press it. The signs switch gravity, turn day to night and put everything back.
+- Move your hand towards the webcam to reach deeper into the scene.
 
 ## Try it
 
@@ -17,7 +21,7 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the gesture and smoothing tests. `npm run build` checks the types and writes the finished site to `dist`.
+`npm test` runs the gesture, smoothing and grabbing tests. `npm run build` checks the types and writes the finished site to `dist`.
 
 ## Privacy
 

@@ -13,10 +13,10 @@ const PALM = [0, 1, 5, 0, 5, 9, 0, 9, 13, 0, 13, 17]
 const FINGERTIPS = new Set([4, 8, 12, 16, 20])
 
 /** Real meters to scene units. */
-const HAND_SCALE = 12
+export const HAND_SCALE = 12
 /** How quickly the model catches up with the newest camera frame, per second. */
 const FOLLOW_SPEED = 35
-const BEAM_LENGTH = 6
+const BEAM_LENGTH = 2.5
 const GLOW = 0.7
 const GLOW_PINCH = 1.1
 
@@ -47,7 +47,7 @@ export class HandModel {
     new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.7 }),
   )
   private visible = false
-  private gesture: HandPose['gesture'] = 'relaxed'
+  private currentGesture: HandPose['gesture'] = 'relaxed'
 
   constructor() {
     this.palm.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PALM.length * 3), 3))
@@ -58,6 +58,42 @@ export class HandModel {
     }
     this.object.add(this.bones, this.joints, this.palm, this.pinchLight, this.beam)
     this.object.visible = false
+  }
+
+  /** The current gesture, or null while no hand is shown. */
+  get gesture() {
+    return this.visible ? this.currentGesture : null
+  }
+
+  get indexTip() {
+    return this.points[8]!
+  }
+
+  /** Between the thumb and index fingertips. */
+  getPinchPoint(target: THREE.Vector3) {
+    return target.addVectors(this.points[4]!, this.points[8]!).multiplyScalar(0.5)
+  }
+
+  /** Which way the palm is turned. */
+  getOrientation(target: THREE.Quaternion) {
+    const [wrist, index, middleKnuckle, little] = [this.points[0]!, this.points[5]!, this.points[9]!, this.points[17]!]
+    axisY.subVectors(middleKnuckle, wrist).normalize()
+    axisX.subVectors(index, little)
+    axisZ.crossVectors(axisX, axisY).normalize()
+    axisX.crossVectors(axisY, axisZ)
+    return target.setFromRotationMatrix(matrix.makeBasis(axisX, axisY, axisZ))
+  }
+
+  /** Aims the pointing beam at a target, or along the finger when there is none. */
+  aimBeam(target: THREE.Vector3 | null) {
+    this.beam.visible = this.gesture === 'point'
+    if (!this.beam.visible) return
+    if (target) direction.subVectors(target, this.indexTip)
+    else direction.subVectors(this.indexTip, this.points[5]!).setLength(BEAM_LENGTH)
+    const length = direction.length()
+    this.beam.position.copy(this.indexTip)
+    this.beam.quaternion.setFromUnitVectors(UP, direction.divideScalar(length || 1))
+    this.beam.scale.set(1, length, 1)
   }
 
   /** Sets where the hand should go. `center` is in scene units. */
@@ -73,7 +109,7 @@ export class HandModel {
     if (!this.visible) this.points.forEach((point, index) => point.copy(this.targets[index]!))
     this.visible = true
     this.object.visible = true
-    this.gesture = pose.gesture
+    this.currentGesture = pose.gesture
   }
 
   /** Moves the model between camera frames, so it stays smooth on faster displays. */
@@ -132,21 +168,11 @@ export class HandModel {
 
   private showGesture(blend: number) {
     const pinching = this.gesture === 'pinch'
-    const thumb = this.points[4]!
-    const indexTip = this.points[8]!
 
     this.glow.emissive.lerp(pinching ? HOT : EMBER, blend)
     this.glow.emissiveIntensity += ((pinching ? GLOW_PINCH : GLOW) - this.glow.emissiveIntensity) * blend
     this.pinchLight.intensity += ((pinching ? 8 : 0) - this.pinchLight.intensity) * blend
-    this.pinchLight.position.addVectors(thumb, indexTip).multiplyScalar(0.5)
-
-    this.beam.visible = this.gesture === 'point'
-    if (this.beam.visible) {
-      direction.subVectors(indexTip, this.points[5]!).normalize()
-      this.beam.position.copy(indexTip)
-      this.beam.quaternion.setFromUnitVectors(UP, direction)
-      this.beam.scale.set(1, BEAM_LENGTH, 1)
-    }
+    this.getPinchPoint(this.pinchLight.position)
   }
 }
 
@@ -156,3 +182,6 @@ const rotation = new THREE.Quaternion()
 const scale = new THREE.Vector3()
 const direction = new THREE.Vector3()
 const middle = new THREE.Vector3()
+const axisX = new THREE.Vector3()
+const axisY = new THREE.Vector3()
+const axisZ = new THREE.Vector3()

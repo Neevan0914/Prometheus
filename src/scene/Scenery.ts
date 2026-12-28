@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /** Everything fades into this color at the horizon. */
-export const HAZE = '#e9b98a'
+const DAY = { haze: '#e9b98a', middle: '#4d7f8c', high: '#123047', glow: '#ff9e4d', disc: '#fff2d1' }
+const NIGHT = { haze: '#1b3a4f', middle: '#0e2136', high: '#050b18', glow: '#33506b', disc: '#e8eef2' }
 const STONE = '#cbbfae'
 const FLOOR_STONE = '#a3988a'
 const FLOOR_RADIUS = 7
@@ -11,11 +12,42 @@ const COLUMN_HEIGHT = 5.6
 const COLUMN_COUNT = 14
 const SUN_DIRECTION = new THREE.Vector3(-0.5, 0.17, -1).normalize()
 
-/** A round, open temple above the sea at first light. */
+/** A round, open temple above the sea. */
 export function createScenery() {
-  const group = new THREE.Group()
-  group.add(createSky(), createSea(), ...createFloor(), ...createColumns())
-  return group
+  const sky = createSky()
+  const stars = createStars()
+  const fog = new THREE.Fog(DAY.haze, 14, 85)
+  const object = new THREE.Group()
+  object.add(sky, stars, createSea(), ...createFloor(), ...createColumns())
+
+  /** Blends the sky from day (0) to night (1). */
+  function setNight(amount: number) {
+    for (const name of Object.keys(DAY) as (keyof typeof DAY)[]) {
+      sky.material.uniforms[name]!.value.set(DAY[name]).lerp(night.set(NIGHT[name]), amount)
+    }
+    fog.color.copy(sky.material.uniforms.haze!.value)
+    stars.material.opacity = amount
+    stars.visible = amount > 0
+  }
+  setNight(0)
+  return { object, fog, setNight }
+}
+
+const night = new THREE.Color()
+
+function createStars() {
+  const positions: number[] = []
+  const point = new THREE.Vector3()
+  while (positions.length < 700 * 3) {
+    point.randomDirection()
+    if (point.y > 0.06) positions.push(...point.multiplyScalar(80))
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  return new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({ color: '#dfe9f2', size: 1.8, sizeAttenuation: false, transparent: true, fog: false }),
+  )
 }
 
 function createSky() {
@@ -24,9 +56,7 @@ function createSky() {
     depthWrite: false,
     uniforms: {
       sun: { value: SUN_DIRECTION },
-      high: { value: new THREE.Color('#123047') },
-      middle: { value: new THREE.Color('#4d7f8c') },
-      haze: { value: new THREE.Color(HAZE) },
+      ...Object.fromEntries(Object.keys(DAY).map((name) => [name, { value: new THREE.Color() }])),
     },
     vertexShader: `
       varying vec3 direction;
@@ -35,7 +65,7 @@ function createSky() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 sun, high, middle, haze;
+      uniform vec3 sun, high, middle, haze, glow, disc;
       varying vec3 direction;
       void main() {
         vec3 view = normalize(direction);
@@ -43,8 +73,8 @@ function createSky() {
         vec3 color = mix(haze, middle, smoothstep(0.0, 0.22, height));
         color = mix(color, high, smoothstep(0.15, 0.6, height));
         float towardsSun = max(dot(view, sun), 0.0);
-        color += vec3(1.0, 0.62, 0.3) * (0.35 * pow(towardsSun, 12.0) + 0.5 * pow(towardsSun, 90.0));
-        color = mix(color, vec3(1.0, 0.95, 0.82), smoothstep(0.9992, 0.9995, towardsSun));
+        color += glow * (0.35 * pow(towardsSun, 12.0) + 0.5 * pow(towardsSun, 90.0));
+        color = mix(color, disc, smoothstep(0.9992, 0.9995, towardsSun));
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,

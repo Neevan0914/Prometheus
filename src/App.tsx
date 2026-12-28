@@ -4,7 +4,7 @@ import { StatusBar } from './components/StatusBar'
 import type { Gesture } from './hand/gestures'
 import { HandInterpreter } from './hand/handInterpreter'
 import type { HandFrame } from './hand/types'
-import { World } from './scene/World'
+import { World, type SceneAction } from './scene/World'
 import { drawHand } from './tracking/drawHand'
 import { useHandTracking } from './tracking/useHandTracking'
 
@@ -16,10 +16,11 @@ export function App() {
   const [interpreter] = useState(() => new HandInterpreter())
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const [sceneFailed, setSceneFailed] = useState(false)
+  const [done, setDone] = useState<Record<SceneAction, boolean>>({ grab: false, press: false })
 
   useEffect(() => {
     try {
-      worldRef.current = new World(sceneRef.current!)
+      worldRef.current = new World(sceneRef.current!, (action) => setDone((previous) => ({ ...previous, [action]: true })))
     } catch (error) {
       console.error(error)
       setSceneFailed(true)
@@ -49,6 +50,11 @@ export function App() {
   const { state, stats, start, stop } = useHandTracking(videoRef, handleFrame, handleStop)
   const running = state.phase === 'running'
 
+  let hint: string | null = null
+  if (!gesture) hint = 'Hold one hand up to the camera'
+  else if (!done.grab) hint = 'Pinch an object to pick it up'
+  else if (!done.press) hint = 'Point at a sign for a moment to press it'
+
   return (
     <main className="app">
       <div ref={sceneRef} className="scene" />
@@ -65,7 +71,7 @@ export function App() {
       ) : (
         <StartPanel state={state} onStart={start} />
       )}
-      {running && !gesture && <p className="hint">Hold one hand up to the camera</p>}
+      {running && hint && <p className="hint">{hint}</p>}
     </main>
   )
 }
