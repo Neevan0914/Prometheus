@@ -14,10 +14,12 @@ interface Props {
   stats: TrackingStats
   /** Null while no hand is tracked. */
   gesture: Gesture | null
+  settingsOpen: boolean
   onStop: () => void
+  onToggleSettings: () => void
 }
 
-export function StatusBar({ state, stats, gesture, onStop }: Props) {
+export function StatusBar({ state, stats, gesture, settingsOpen, onStop, onToggleSettings }: Props) {
   return (
     <header className="status-bar">
       <h1>Prometheus</h1>
@@ -33,6 +35,15 @@ export function StatusBar({ state, stats, gesture, onStop }: Props) {
           </button>
         </>
       )}
+      <button
+        type="button"
+        className="button-quiet"
+        aria-expanded={settingsOpen}
+        aria-controls="settings"
+        onClick={onToggleSettings}
+      >
+        Settings
+      </button>
     </header>
   )
 }

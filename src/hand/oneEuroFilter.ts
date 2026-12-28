@@ -12,14 +12,15 @@ export class OneEuroFilter {
     private readonly beta: number,
   ) {}
 
-  update(next: number, seconds: number): number {
+  /** `response` scales how quickly the filter follows: above 1 is faster, below 1 is steadier. */
+  update(next: number, seconds: number, response = 1): number {
     if (this.value === undefined || seconds <= 0) {
       this.value ??= next
       return this.value
     }
     const speed = (next - this.value) / seconds
     this.speed += blend(1, seconds) * (speed - this.speed)
-    const cutoff = this.minCutoff + this.beta * Math.abs(this.speed)
+    const cutoff = response * (this.minCutoff + this.beta * Math.abs(this.speed))
     this.value += blend(cutoff, seconds) * (next - this.value)
     return this.value
   }

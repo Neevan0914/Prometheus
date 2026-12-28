@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { distance, imageScale } from './geometry'
 import { classifyGesture, GestureRecognizer } from './gestures'
+import { HandInterpreter } from './handInterpreter'
 import { OneEuroFilter } from './oneEuroFilter'
 import samples from './samplePoses.json'
 import type { HandFrame } from './types'
@@ -65,5 +66,38 @@ describe('OneEuroFilter', () => {
     let value = 0
     for (let i = 1; i <= 10; i++) value = filter.update(i * 0.1, 1 / 30)
     expect(value).toBeGreaterThan(0.8)
+  })
+})
+
+describe('HandInterpreter', () => {
+  const options = { sensitivity: 1, smoothing: 0.5, mirror: true }
+  const interpret = (change: Partial<typeof options>) => {
+    const interpreter = new HandInterpreter()
+    interpreter.configure({ ...options, ...change })
+    return interpreter.update(samples.pinchLow, 0)!
+  }
+
+  it('moves further with more sensitivity', () => {
+    expect(interpret({ sensitivity: 1.5 }).screen.x).toBeCloseTo(1.5 * interpret({}).screen.x)
+  })
+
+  it('swaps left and right when mirroring is off', () => {
+    const [mirrored, plain] = [interpret({}), interpret({ mirror: false })]
+    expect(plain.screen.x).toBeCloseTo(-mirrored.screen.x)
+    expect(plain.points[8]!.x).toBeCloseTo(-mirrored.points[8]!.x)
+    expect(plain.points[8]!.y).toBeCloseTo(mirrored.points[8]!.y)
+  })
+
+  it('follows a move more slowly with more smoothing', () => {
+    const moved = structuredClone(samples.pinchLow)
+    for (const point of moved.landmarks) point.x += 0.1
+    const travel = (smoothing: number) => {
+      const interpreter = new HandInterpreter()
+      interpreter.configure({ ...options, smoothing })
+      const start = interpreter.update(samples.pinchLow, 0)!.screen.x
+      return Math.abs(interpreter.update(moved, 33)!.screen.x - start)
+    }
+    expect(travel(1)).toBeLessThan(travel(0.5))
+    expect(travel(0.5)).toBeLessThan(travel(0))
   })
 })

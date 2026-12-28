@@ -11,10 +11,12 @@ export type TrackingState =
 
 export interface TrackingStats {
   fps: number
+  /** Average time the hand model needs per frame. */
+  modelMs: number
 }
 
-const NO_STATS: TrackingStats = { fps: 0 }
-const STATS_INTERVAL_MS = 250
+const NO_STATS: TrackingStats = { fps: 0, modelMs: 0 }
+const STATS_INTERVAL_MS = 500
 
 /**
  * Runs the webcam and the hand model. `onFrame` gets every result directly, so
@@ -99,6 +101,7 @@ export function useHandTracking(
     if (!active) return
 
     let frames = 0
+    let modelTime = 0
     let statsStart = performance.now()
 
     const processFrame = () => {
@@ -106,13 +109,15 @@ export function useHandTracking(
       const now = performance.now()
 
       try {
-        onFrame(detectHand(handLandmarker, video, now))
+        const hand = detectHand(handLandmarker, video, now)
+        modelTime += performance.now() - now
+        onFrame(hand)
 
         frames += 1
         const elapsed = now - statsStart
         if (elapsed >= STATS_INTERVAL_MS) {
-          setStats({ fps: Math.round((frames * 1000) / elapsed) })
-          frames = 0
+          setStats({ fps: Math.round((frames * 1000) / elapsed), modelMs: Math.round(modelTime / frames) })
+          frames = modelTime = 0
           statsStart = now
         }
       } catch (error) {

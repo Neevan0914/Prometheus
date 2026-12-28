@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SettingsPanel } from './components/SettingsPanel'
 import { StartPanel } from './components/StartPanel'
 import { StatusBar } from './components/StatusBar'
 import type { Gesture } from './hand/gestures'
 import { HandInterpreter } from './hand/handInterpreter'
 import type { HandFrame } from './hand/types'
 import { World, type SceneAction } from './scene/World'
+import { useSettings } from './settings'
 import { drawHand } from './tracking/drawHand'
 import { useHandTracking } from './tracking/useHandTracking'
 
@@ -17,6 +19,11 @@ export function App() {
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const [sceneFailed, setSceneFailed] = useState(false)
   const [done, setDone] = useState<Record<SceneAction, boolean>>({ grab: false, press: false })
+
+  const [settings, setSettings] = useSettings()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  useEffect(() => interpreter.configure(settings), [interpreter, settings])
 
   useEffect(() => {
     try {
@@ -49,6 +56,9 @@ export function App() {
 
   const { state, stats, start, stop } = useHandTracking(videoRef, handleFrame, handleStop)
   const running = state.phase === 'running'
+  const cameraClasses = ['camera-view']
+  if (running && settings.showCamera) cameraClasses.push('camera-view-live')
+  if (settings.mirror) cameraClasses.push('camera-view-mirrored')
 
   let hint: string | null = null
   if (!gesture) hint = 'Hold one hand up to the camera'
@@ -58,11 +68,18 @@ export function App() {
   return (
     <main className="app">
       <div ref={sceneRef} className="scene" />
-      <div className={running ? 'camera-view camera-view-live' : 'camera-view'}>
+      <div className={cameraClasses.join(' ')}>
         <video ref={videoRef} muted playsInline aria-label="Webcam view" />
         <canvas ref={canvasRef} aria-hidden="true" />
       </div>
-      <StatusBar state={state} stats={stats} gesture={gesture} onStop={stop} />
+      <StatusBar
+        state={state}
+        stats={stats}
+        gesture={gesture}
+        settingsOpen={settingsOpen}
+        onStop={stop}
+        onToggleSettings={() => setSettingsOpen((open) => !open)}
+      />
       {sceneFailed ? (
         <section className="start-panel" role="alert">
           <h2>3D graphics are unavailable</h2>
@@ -71,7 +88,15 @@ export function App() {
       ) : (
         <StartPanel state={state} onStart={start} />
       )}
-      {running && hint && <p className="hint">{hint}</p>}
+      {settingsOpen && (
+        <SettingsPanel
+          settings={settings}
+          stats={running ? stats : null}
+          onChange={setSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {running && hint && !settingsOpen && <p className="hint">{hint}</p>}
     </main>
   )
 }

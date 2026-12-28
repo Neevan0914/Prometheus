@@ -40,9 +40,11 @@
   background: #000;
   border: 1px solid var(--line);
   border-radius: 2px;
-  /* Mirrored, so moving your hand right moves it right on screen. */
-  transform: scaleX(-1);
   visibility: hidden;
+}
+
+.camera-view-mirrored {
+  transform: scaleX(-1);
 }
 
 .camera-view-live {
@@ -152,7 +154,8 @@ button:hover {
   background: #ffa264;
 }
 
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
@@ -170,6 +173,81 @@ button:focus-visible {
 
 .button-quiet:hover {
   background: #1d4a88;
+}
+
+.settings {
+  position: absolute;
+  top: 72px;
+  right: 24px;
+  z-index: 1;
+  display: grid;
+  gap: 20px;
+  width: min(340px, calc(100% - 48px));
+  max-height: calc(100dvh - 96px);
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.settings label {
+  display: grid;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.settings input {
+  margin: 0;
+  accent-color: var(--ember);
+}
+
+.settings small,
+.performance {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.slider {
+  grid-template-columns: 1fr auto;
+}
+
+.slider input,
+.slider small {
+  grid-column: 1 / -1;
+}
+
+.slider output {
+  font-variant-numeric: tabular-nums;
+}
+
+.toggle {
+  grid-template-columns: auto 1fr;
+}
+
+.toggle input {
+  width: 18px;
+  height: 18px;
+}
+
+.toggle small {
+  grid-column: 2;
+}
+
+.performance {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-actions button {
+  padding: 8px 16px;
 }
 
 .progress {

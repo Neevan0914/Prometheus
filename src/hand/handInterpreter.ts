@@ -7,8 +7,14 @@ import type { HandFrame, HandPose } from './types'
 const LOST_AFTER_MS = 250
 /** Focal length in image widths for a typical 60 degree webcam. */
 const FOCAL_LENGTH = 0.87
-/** Reach the screen edges before the hand leaves the camera's view. */
-const REACH = 1.35
+
+export interface InterpreterOptions {
+  /** Above 1, the hand reaches the screen edges before it leaves the camera's view. */
+  sensitivity: number
+  /** From 0 to 1. */
+  smoothing: number
+  mirror: boolean
+}
 
 /** Turns raw landmarks into a steady pose with a gesture. */
 export class HandInterpreter {
@@ -23,6 +29,13 @@ export class HandInterpreter {
   }))
   private pose: HandPose | null = null
   private lastSeen = 0
+  private options: InterpreterOptions = { sensitivity: 1.35, smoothing: 0.5, mirror: true }
+
+  configure(options: InterpreterOptions) {
+    // The hand jumps to the other side, so don't smooth across it.
+    if (options.mirror !== this.options.mirror) this.reset()
+    this.options = options
+  }
 
   update(frame: HandFrame | null, time: number): HandPose | null {
     if (!frame) {
@@ -33,25 +46,30 @@ export class HandInterpreter {
     const seconds = this.pose ? (time - this.lastSeen) / 1000 : 0
     this.lastSeen = time
 
+    const { sensitivity, smoothing, mirror } = this.options
+    // From 4 times as quick at 0 to 4 times as steady at 1.
+    const response = 4 ** (1 - 2 * smoothing)
+    // A webcam that mirrors its own picture has already swapped left and right.
+    const side = mirror ? 1 : -1
     const center = average(frame.landmarks)
     // Flipping x and y turns the camera's view of the hand into the view from behind it,
     // so a right hand stays a right hand and moving towards the webcam reaches into the scene.
     const points = this.points.map((filter, index) => {
       const point = frame.worldLandmarks[index]!
       return {
-        x: filter.x.update(-point.x, seconds),
-        y: filter.y.update(-point.y, seconds),
-        z: filter.z.update(point.z, seconds),
+        x: filter.x.update(-side * point.x, seconds, response),
+        y: filter.y.update(-point.y, seconds, response),
+        z: filter.z.update(point.z, seconds, response),
       }
     })
 
     this.pose = {
       gesture: this.gestures.update(frame, time),
       screen: {
-        x: clamp(this.screenX.update((1 - 2 * center.x) * REACH, seconds), -1, 1),
-        y: clamp(this.screenY.update((1 - 2 * center.y) * REACH, seconds), -1, 1),
+        x: clamp(this.screenX.update(side * (1 - 2 * center.x) * sensitivity, seconds, response), -1, 1),
+        y: clamp(this.screenY.update((1 - 2 * center.y) * sensitivity, seconds, response), -1, 1),
       },
-      cameraDistance: this.cameraDistance.update(FOCAL_LENGTH / imageScale(frame), seconds),
+      cameraDistance: this.cameraDistance.update(FOCAL_LENGTH / imageScale(frame), seconds, response),
       points,
     }
     return this.pose
