@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --ground: #0f0c0b;
-  --panel: rgb(24 19 17 / 88%);
-  --line: rgb(255 227 199 / 16%);
-  --text: #ffeedd;
-  --muted: #c9b3a1;
+  --ground: #123047;
+  --panel: rgb(13 34 48 / 92%);
+  --line: rgb(214 232 236 / 20%);
+  --text: #f3f1ea;
+  --muted: #b4c7cc;
   --ember: #ff8a3d;
-  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Commissioner Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--ground);
 }
@@ -70,7 +70,7 @@
   align-items: center;
   gap: 8px 24px;
   padding: 16px 24px;
-  background: linear-gradient(rgb(15 12 11 / 85%), transparent);
+  background: linear-gradient(rgb(13 34 48 / 80%), transparent);
 }
 
 .status-bar h1 {
@@ -169,7 +169,7 @@ button:focus-visible {
 }
 
 .button-quiet:hover {
-  background: #3a2a21;
+  background: #23485a;
 }
 
 .progress {

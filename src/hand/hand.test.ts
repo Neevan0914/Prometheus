@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { distance, imageScale } from './geometry'
 import { classifyGesture, GestureRecognizer } from './gestures'
 import { OneEuroFilter } from './oneEuroFilter'
 import samples from './samplePoses.json'
-import type { Point3 } from './types'
+import type { HandFrame } from './types'
 
-/** The open sample hand with the thumb tip placed at a gap from the index tip, in palm lengths. */
-function pinchWithGap(gap: number): Point3[] {
-  const points = samples.open.map((point) => ({ ...point }))
-  const [wrist, middleKnuckle, indexTip] = [points[0]!, points[9]!, points[8]!]
-  const palm = Math.hypot(wrist.x - middleKnuckle.x, wrist.y - middleKnuckle.y, wrist.z - middleKnuckle.z)
-  points[4] = { ...indexTip, x: indexTip.x + gap * palm }
-  return points
+/** An open hand with the thumb tip placed at a gap from the index tip, in palm lengths. */
+function handWithGap(gap: number): HandFrame {
+  const frame = structuredClone(samples.open)
+  const { landmarks, worldLandmarks } = frame
+  const offset = gap * distance(worldLandmarks[0]!, worldLandmarks[9]!)
+  worldLandmarks[4] = { ...worldLandmarks[8]!, x: worldLandmarks[8]!.x + offset }
+  landmarks[4] = { ...landmarks[8]!, x: landmarks[8]!.x + offset * imageScale(samples.open) }
+  return frame
 }
 
+// The samples are landmarks from Google's MediaPipe test photos.
 describe('classifyGesture', () => {
   it.each([
     ['open', samples.open],
@@ -20,19 +23,28 @@ describe('classifyGesture', () => {
     ['closed', samples.thumbUp],
     ['point', samples.point],
     ['relaxed', samples.victory],
-    ['pinch', pinchWithGap(0.1)],
-  ])('recognizes %s', (gesture, points) => {
-    expect(classifyGesture(points, false)).toBe(gesture)
+    ['pinch', samples.pinchFacing],
+    ['pinch', samples.pinchTilted],
+    ['pinch', samples.pinchLow],
+  ])('recognizes %s', (gesture, frame) => {
+    expect(classifyGesture(frame, false)).toBe(gesture)
   })
 
   it('needs a wider gap to release a pinch than to start one', () => {
-    expect(classifyGesture(pinchWithGap(0.38), false)).toBe('open')
-    expect(classifyGesture(pinchWithGap(0.38), true)).toBe('pinch')
-    expect(classifyGesture(pinchWithGap(0.5), true)).toBe('open')
+    expect(classifyGesture(handWithGap(0.35), false)).toBe('open')
+    expect(classifyGesture(handWithGap(0.35), true)).toBe('pinch')
+    expect(classifyGesture(handWithGap(0.5), true)).toBe('open')
   })
 })
 
 describe('GestureRecognizer', () => {
+  it('starts a pinch on the second camera frame', () => {
+    const recognizer = new GestureRecognizer()
+    recognizer.update(samples.open, 0)
+    recognizer.update(samples.pinchFacing, 33)
+    expect(recognizer.update(samples.pinchFacing, 66)).toBe('pinch')
+  })
+
   it('ignores a single odd frame and accepts a lasting change', () => {
     const recognizer = new GestureRecognizer()
     recognizer.update(samples.open, 0)

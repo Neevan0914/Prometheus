@@ -1,15 +1,7 @@
-import { HandLandmarker, type Landmark, type NormalizedLandmark } from '@mediapipe/tasks-vision'
+import { HandLandmarker } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
-
-export interface HandFrame {
-  /** 21 points in image space: x and y run 0 to 1 across the unmirrored video. */
-  landmarks: NormalizedLandmark[]
-  /** The same 21 points in meters, centered on the hand. */
-  worldLandmarks: Landmark[]
-  /** Video width divided by height. */
-  aspect: number
-}
+import type { HandFrame } from '../hand/types'
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/hand_landmarker.task`
 

@@ -1,7 +1,7 @@
-import type { HandFrame } from '../tracking/handTracker'
+import { average, imageScale } from './geometry'
 import { GestureRecognizer } from './gestures'
 import { OneEuroFilter } from './oneEuroFilter'
-import type { HandPose, Point3 } from './types'
+import type { HandFrame, HandPose } from './types'
 
 /** Keep the last pose through short dropouts, such as a fast swipe that blurs the video. */
 const LOST_AFTER_MS = 250
@@ -46,12 +46,12 @@ export class HandInterpreter {
     })
 
     this.pose = {
-      gesture: this.gestures.update(frame.worldLandmarks, time),
+      gesture: this.gestures.update(frame, time),
       screen: {
         x: clamp(this.screenX.update((1 - 2 * center.x) * REACH, seconds), -1, 1),
         y: clamp(this.screenY.update((1 - 2 * center.y) * REACH, seconds), -1, 1),
       },
-      cameraDistance: this.cameraDistance.update(estimateDistance(frame), seconds),
+      cameraDistance: this.cameraDistance.update(FOCAL_LENGTH / imageScale(frame), seconds),
       points,
     }
     return this.pose
@@ -69,26 +69,6 @@ export class HandInterpreter {
       z.reset()
     }
   }
-}
-
-/**
- * Compares the hand's size in the image with its real size in meters. Using all
- * points keeps the estimate steady when the hand tilts.
- */
-export function estimateDistance({ landmarks, worldLandmarks, aspect }: HandFrame) {
-  const imageSize = spread(landmarks.map(({ x, y }) => ({ x, y: y / aspect })))
-  return (FOCAL_LENGTH * spread(worldLandmarks)) / Math.max(imageSize, 1e-3)
-}
-
-function spread(points: Pick<Point3, 'x' | 'y'>[]) {
-  const center = average(points)
-  const total = points.reduce((sum, { x, y }) => sum + (x - center.x) ** 2 + (y - center.y) ** 2, 0)
-  return Math.sqrt(total / points.length)
-}
-
-function average(points: Pick<Point3, 'x' | 'y'>[]) {
-  const sum = points.reduce((total, { x, y }) => ({ x: total.x + x, y: total.y + y }), { x: 0, y: 0 })
-  return { x: sum.x / points.length, y: sum.y / points.length }
 }
 
 function clamp(value: number, min: number, max: number) {

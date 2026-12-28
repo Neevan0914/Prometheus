@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import type { HandFrame } from '../hand/types'
 import { describeCameraError, openCamera, type TrackingError } from './camera'
-import { detectHand, loadHandLandmarker, type HandFrame } from './handTracker'
+import { detectHand, loadHandLandmarker } from './handTracker'
 
 export type TrackingState =
   | { phase: 'idle' }

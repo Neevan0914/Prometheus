@@ -3,9 +3,9 @@ import { StartPanel } from './components/StartPanel'
 import { StatusBar } from './components/StatusBar'
 import type { Gesture } from './hand/gestures'
 import { HandInterpreter } from './hand/handInterpreter'
+import type { HandFrame } from './hand/types'
 import { World } from './scene/World'
 import { drawHand } from './tracking/drawHand'
-import type { HandFrame } from './tracking/handTracker'
 import { useHandTracking } from './tracking/useHandTracking'
 
 export function App() {

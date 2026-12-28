@@ -1,5 +1,5 @@
 import { HandLandmarker } from '@mediapipe/tasks-vision'
-import type { HandFrame } from './handTracker'
+import type { HandFrame } from '../hand/types'
 
 const FINGERTIPS = new Set([4, 8, 12, 16, 20])
 const BONE_COLOR = '#ff8a3d'
