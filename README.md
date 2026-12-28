@@ -6,7 +6,7 @@ Control a virtual 3D world with your bare hand and an ordinary webcam. Prometheu
 
 ## Try it
 
-Open <https://neevan0914.github.io/Prometheus/> in Chrome, choose **Start camera** and hold up one hand. There is nothing to install. GitHub rebuilds the site after every push to `main`.
+Open <https://neevan0914.github.io/Prometheus/> in Chrome, choose **Start camera** and hold up one hand. There is nothing to install. GitHub rebuilds the site after every push to the default branch.
 
 ## Develop it
 
