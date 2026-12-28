@@ -31,7 +31,7 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests. `npm run build` checks the types and writes the finished site to `dist`. GitHub publishes the site after every push to the default branch.
+`npm test` runs the tests. `npm run build` checks the types and writes the finished site to `dist`. GitHub publishes the site after every push to `main`.
 
 ## Privacy
 
